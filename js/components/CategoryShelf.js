@@ -6,6 +6,7 @@ window.CategoryShelf = {
   props: {
     categoryMeta: { type: Object, required: true },
     items: { type: Array, required: true },
+    index: { type: Number, default: 0 },
     currency: { type: String, default: "DT" },
     wishlist: { type: Array, default: () => [] },
     outfitIds: { type: Array, default: () => [] },
@@ -15,13 +16,21 @@ window.CategoryShelf = {
   data() {
     return { collapsed: false };
   },
+  computed: {
+    editorialNum() {
+      return String(this.index + 1).padStart(2, "0");
+    }
+  },
   template: `
     <section class="category-shelf kora-reveal" v-reveal :style="{ '--cat-accent': categoryMeta.accent, '--cat-tint': categoryMeta.tint }">
       <div class="shelf-header">
         <div class="shelf-title-wrap">
-          <span class="shelf-tag" :style="{ backgroundColor: categoryMeta.tint, color: categoryMeta.accent }">
-            {{ categoryMeta.badge }}
-          </span>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="shelf-index">{{ editorialNum }}</span>
+            <span class="shelf-tag shelf-tag-themed mb-0">
+              {{ categoryMeta.badge }}
+            </span>
+          </div>
           <div class="d-flex align-items-baseline gap-2 flex-wrap">
             <h2 class="shelf-title">{{ categoryMeta.name }}</h2>
             <span class="shelf-count">{{ items.length }} {{ items.length > 1 ? 'pièces' : 'pièce' }}</span>

@@ -2,16 +2,22 @@
 //  Composant : AppHeader — Barre de navigation éditoriale + actions rapides
 // ============================================================================
 window.AppHeader = {
+  components: { KoraLogo: window.KoraLogo },
   props: {
-    activeView: { type: String, required: true },
+    activeView: {
+      type: String,
+      required: true,
+      validator: (v) => ["atelier", "studio", "wishlist"].includes(v)
+    },
     activeCategory: { type: String, required: true },
     categories: { type: Array, required: true },
     cartCount: { type: Number, default: 0 },
     wishCount: { type: Number, default: 0 },
     outfitCount: { type: Number, default: 0 },
-    darkMode: { type: Boolean, default: false }
+    darkMode: { type: Boolean, default: false },
+    rewardPoints: { type: Number, default: 0 }
   },
-  emits: ["navigate", "select-category", "open-cart", "open-add-modal", "toggle-theme", "open-spotlight", "open-runway"],
+  emits: ["navigate", "select-category", "open-cart", "open-add-modal", "toggle-theme", "open-spotlight", "open-runway", "open-advisor", "open-ai", "open-rewards"],
   data() {
     return { mobileOpen: false };
   },
@@ -29,12 +35,9 @@ window.AppHeader = {
     <header class="kora-header sticky-top">
       <div class="container">
         <div class="kora-nav-bar">
-          <!-- Brand -->
+          <!-- Brand Logo -->
           <button type="button" class="kora-brand" @click="go('atelier')" aria-label="Accueil KŌRA Studio">
-            <span class="kora-brand-mark">KŌ</span>
-            <span class="kora-brand-text">
-              <strong>KŌRA</strong>
-            </span>
+            <kora-logo size="md" :show-subtitle="true"></kora-logo>
           </button>
 
           <!-- Desktop Nav -->
@@ -53,6 +56,8 @@ window.AppHeader = {
             <button type="button" class="kora-nav-link kora-nav-runway" @click="$emit('open-runway')">
               <span class="runway-live-dot"></span> Défilé
             </button>
+            <button type="button" class="kora-nav-link" @click="$emit('open-advisor')">✦ Conseil de style</button>
+            <button type="button" class="kora-nav-link" @click="$emit('open-ai')">🤖 Styliste IA</button>
           </nav>
 
           <!-- Actions -->
@@ -69,6 +74,11 @@ window.AppHeader = {
 
             <button type="button" class="btn btn-kora-outline btn-sm d-none d-md-inline-flex align-items-center gap-1" @click="$emit('open-add-modal')">
               <span>+</span> Ajouter une pièce
+            </button>
+
+            <button type="button" class="kora-icon-btn kora-rewards-btn" @click="$emit('open-rewards')" :title="'KŌRA Rewards : ' + rewardPoints + ' points'" aria-label="Ouvrir KŌRA Rewards">
+              <span aria-hidden="true">⭐</span>
+              <span class="kora-rewards-pts">{{ rewardPoints }}</span>
             </button>
 
             <button type="button" class="kora-icon-btn" @click="$emit('toggle-theme')" :title="darkMode ? 'Mode Galerie Clair' : 'Mode Nocturne'" :aria-label="darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'">
@@ -110,6 +120,15 @@ window.AppHeader = {
             </button>
             <button type="button" class="kora-mobile-item" @click="mobileOpen = false; $emit('open-runway')">
               ▶ Lancer le Défilé Éditorial
+            </button>
+            <button type="button" class="kora-mobile-item" @click="mobileOpen = false; $emit('open-advisor')">
+              ✦ Conseil de style (photo)
+            </button>
+            <button type="button" class="kora-mobile-item" @click="mobileOpen = false; $emit('open-ai')">
+              🤖 Styliste IA
+            </button>
+            <button type="button" class="kora-mobile-item" @click="mobileOpen = false; $emit('open-rewards')">
+              ⭐ KŌRA Rewards ({{ rewardPoints }} pts)
             </button>
             <button type="button" class="btn btn-kora-primary w-100 mt-2" @click="mobileOpen = false; $emit('open-add-modal')">
               + Ajouter une pièce au dressing

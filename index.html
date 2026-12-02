@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KŌRA STUDIO — Mode Éditoriale par Catégories (Vue 3)</title>
   <meta name="description" content="Boutique et Studio de Tenues KŌRA — Vêtements classés par catégories avec Mix & Match interactif en VueJS 3." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='2' y='2' width='44' height='44' rx='11' fill='%23141416'/%3E%3Cpath d='M16 14.5C19 11.8 29 11.8 32 14.5' stroke='%23e14b63' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Cpath d='M14.5 19V33.5M14.5 26.2L22.5 19M17.8 23.4L23.2 33.5' stroke='%23faf8f5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='30.5' cy='26.5' r='5.6' stroke='%23faf8f5' stroke-width='2.4' fill='none'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="vendor/bootstrap.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,10 +13,13 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div id="app" class="kora-root" :class="{ 'kora-dark': darkMode }">
+  <div id="app" class="kora-root" :class="{ 'kora-dark': darkMode }" :data-bs-theme="darkMode ? 'dark' : 'light'">
 
     <!-- Barre de progression de lecture -->
     <div class="kora-scroll-progress" :style="{ width: scrollProgress + '%' }" aria-hidden="true"></div>
+
+    <!-- Cible du Teleport pour les modales (BaseModal) -->
+    <div id="kora-modals"></div>
 
     <!-- Notifications Toast -->
     <app-toast :toast="toast"></app-toast>
@@ -37,6 +41,8 @@
       :wish-count="wishlist.length"
       :outfit-count="outfitCount"
       :dark-mode="darkMode"
+      :reward-points="rewardBalance"
+      @open-rewards="showRewards = true"
       @navigate="navigate"
       @select-category="selectCategory"
       @open-cart="showCart = true"
@@ -44,6 +50,8 @@
       @toggle-theme="darkMode = !darkMode"
       @open-spotlight="showSpotlight = true"
       @open-runway="showRunway = true"
+      @open-advisor="showAdvisor = true"
+      @open-ai="showAi = true"
     ></app-header>
 
     <!-- Transitions fluides entre les vues principales -->
@@ -155,6 +163,7 @@
                         class="cat-pill-btn"
                         :class="{ active: activeCategory === cat.name }"
                         @click="activeCategory = cat.name">
+                  <span class="cat-pill-dot" :style="{ backgroundColor: cat.accent }" aria-hidden="true"></span>
                   <span>{{ cat.name }}</span>
                   <span class="cat-pill-count">{{ categoryCounts[cat.name] || 0 }}</span>
                 </button>
@@ -229,6 +238,34 @@
                 </label>
                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" @click="resetFilters">Réinit.</button>
               </div>
+              <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                <span class="small text-muted fw-semibold">Taille :</span>
+                <button v-for="sz in ['XS','S','M','L','XL']" :key="sz" type="button" class="size-pill"
+                        :class="{ active: sizeFilter === sz }" @click="sizeFilter = sizeFilter === sz ? '' : sz">{{ sz }}</button>
+              </div>
+            </div>
+
+            <!-- Puces de filtres actifs -->
+            <div v-if="activeFilterCount > 0" class="active-filters-bar mt-2 pt-2 border-top d-flex align-items-center gap-2 flex-wrap">
+              <span class="small text-muted fw-semibold">{{ filteredProducts.length }} résultat{{ filteredProducts.length > 1 ? 's' : '' }} :</span>
+              <button v-if="activeCategory !== 'Toutes'" type="button" class="filter-chip" @click="activeCategory = 'Toutes'">
+                {{ activeCategory }} ✕
+              </button>
+              <button v-if="activeVibe !== 'Tous'" type="button" class="filter-chip" @click="activeVibe = 'Tous'">
+                Style : {{ activeVibe }} ✕
+              </button>
+              <button v-if="searchQuery.trim()" type="button" class="filter-chip" @click="searchQuery = ''">
+                « {{ searchQuery.trim() }} » ✕
+              </button>
+              <button v-if="maxPriceFilter < maxCatalogPrice" type="button" class="filter-chip" @click="maxPriceFilter = maxCatalogPrice">
+                ≤ {{ maxPriceFilter }} {{ currency }} ✕
+              </button>
+              <button v-if="sizeFilter" type="button" class="filter-chip" @click="sizeFilter = ''">
+                Taille {{ sizeFilter }} ✕
+              </button>
+              <button v-if="inStockOnly" type="button" class="filter-chip" @click="inStockOnly = false">
+                En stock uniquement ✕
+              </button>
             </div>
           </div>
 
@@ -241,10 +278,11 @@
           <!-- MODE A : AFFICHAGE PAR CATÉGORIES (Sectionné) -->
           <div v-else-if="browseMode === 'categories'">
             <category-shelf
-              v-for="group in groupedCategories"
+              v-for="(group, idx) in groupedCategories"
               :key="group.meta.id"
               :category-meta="group.meta"
               :items="group.items"
+              :index="idx"
               :currency="currency"
               :wishlist="wishlist"
               :outfit-ids="outfitIds"
@@ -294,6 +332,8 @@
           @delete-look="deleteLook"
           @load-look="loadLook"
           @add-look-to-cart="addLookToCart"
+          @open-item="openItem"
+          @notify="notify($event.message, $event.type)"
         ></outfit-studio>
       </main>
 
@@ -347,14 +387,42 @@
     <!-- Modals, Spotlight, Défilé & Drawer -->
     <garment-modal
       :item="selectedItem"
+      :products="products"
       :currency="currency"
       :is-wished="selectedItem ? wishlist.includes(selectedItem.id) : false"
       :is-in-outfit="selectedItem ? outfitIds.includes(selectedItem.id) : false"
+      :cart-qty-for-item="selectedItem ? qtyInCart(selectedItem.id) : 0"
+      :item-reviews="selectedItem ? (reviewsByProduct[selectedItem.id] || []) : []"
       @close="selectedItem = null"
       @add-to-cart="addToCart"
       @toggle-wish="toggleWish"
       @toggle-outfit="toggleOutfitItem"
+      @add-review="addReview"
+      @open-item="openItem"
+      @delete-piece="deleteCustomPiece"
+      @open-viewer="viewerItem = $event"
     ></garment-modal>
+
+    <viewer-360
+      :item="viewerItem"
+      @close="viewerItem = null"
+      @add-to-cart="addToCart"
+    ></viewer-360>
+
+    <rewards-modal
+      :show="showRewards"
+      :balance="rewardBalance"
+      :lifetime="lifetimePoints"
+      :levels="rewardLevels"
+      :level-index="levelIndex"
+      :rewards="rewardCatalog"
+      :badges="badgeList"
+      :codes="rewardCodes"
+      :log="rewardsLog"
+      @close="showRewards = false"
+      @redeem="redeemReward"
+      @copy-code="copyRewardCode"
+    ></rewards-modal>
 
     <add-piece-modal
       :show="showAddModal"
@@ -370,6 +438,9 @@
       :cart="cart"
       :currency="currency"
       :free-shipping-at="freeShippingAt"
+      :vip-subscribed="vipSubscribed"
+      :order-history="orderHistory"
+      :reward-codes="rewardCodes"
       @close="showCart = false"
       @update-qty="updateCartQty"
       @remove-item="removeCartItem"
@@ -388,6 +459,24 @@
       @add-to-cart="addToCart"
     ></runway-modal>
 
+    <style-advisor
+      :show="showAdvisor"
+      :products="products"
+      :currency="currency"
+      @close="showAdvisor = false"
+      @open-item="openItem"
+      @load-look="advisorLoadLook"
+      @add-look-to-cart="addLookToCart"
+    ></style-advisor>
+
+    <ai-assistant
+      :show="showAi"
+      :products="products"
+      :currency="currency"
+      @close="showAi = false"
+      @open-item="(it) => { showAi = false; openItem(it); }"
+    ></ai-assistant>
+
     <spotlight-search
       :show="showSpotlight"
       :products="products"
@@ -403,17 +492,54 @@
       @surprise-me="surpriseMe"
     ></spotlight-search>
 
+    <!-- Bouton Retour en haut -->
+    <transition name="kora-toast">
+      <button v-show="scrollProgress > 22" type="button" class="kora-back-top" @click="scrollToTop"
+              aria-label="Revenir en haut de la page" title="Haut de page">
+        ↑
+      </button>
+    </transition>
+
     <!-- Footer -->
     <footer class="kora-footer">
-      <div class="container d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
-        <div>
-          <strong class="serif-font fs-4">KŌRA STUDIO</strong>
-          <p class="small text-muted mb-0">Mini-Projet Atelier Framework Côté Client (VueJS 3 + Bootstrap 5) — ISET-Bizerte DSI2.</p>
-        </div>
-        <div class="d-flex gap-3 small flex-wrap">
-          <button v-for="cat in categories" :key="cat.id" type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" @click="selectCategory(cat.name)">
-            {{ cat.name }}
-          </button>
+      <div class="container">
+        <div class="row g-4 align-items-center justify-content-between">
+          <div class="col-lg-5">
+            <kora-logo size="sm" :show-subtitle="true"></kora-logo>
+            <div class="d-flex gap-3 small flex-wrap mt-3">
+              <button v-for="cat in categories" :key="cat.id" type="button"
+                      class="btn btn-link btn-sm p-0 text-decoration-none text-muted"
+                      @click="selectCategory(cat.name)">
+                {{ cat.name }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Invitation VIP Atelier (Formulaire + déblocage code ATELIER10) -->
+          <div class="col-lg-5">
+            <div class="vip-dispatch-card">
+              <div class="small fw-bold text-uppercase mb-1" style="letter-spacing:0.08em;">
+                ✦ Invitation Atelier VIP
+              </div>
+              <div v-if="!vipSubscribed">
+                <p class="small text-muted mb-2">
+                  Recevez nos drops privés Séoul × Tunis et débloquez <strong>-10 % immédiat</strong>.
+                </p>
+                <form @submit.prevent="submitVip" class="input-group input-group-sm" novalidate>
+                  <input type="email" class="form-control" v-model.trim="vipEmail"
+                         placeholder="votre@email.com" aria-label="Adresse e-mail VIP" />
+                  <button type="submit" class="btn btn-kora-primary">Rejoindre</button>
+                </form>
+                <div v-if="vipError" class="small text-danger mt-1">{{ vipError }}</div>
+              </div>
+              <div v-else class="vip-unlocked-banner">
+                <span>Accès VIP activé ! Code panier :</span>
+                <button type="button" class="vip-code-pill border-0" @click="copyVipCode" title="Cliquer pour copier">
+                  ATELIER10 📋
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </footer>
@@ -421,7 +547,11 @@
 
   <!-- Scripts (Vue 3 local + Composants modulaires + App) -->
   <script src="vendor/vue.global.prod.js"></script>
+  <script src="vendor/vue-router.global.prod.js"></script>
   <script src="js/catalog.js"></script>
+  <script src="js/rewards.js"></script>
+  <script src="js/components/BaseModal.js"></script>
+  <script src="js/components/KoraLogo.js"></script>
   <script src="js/components/AppToast.js"></script>
   <script src="js/components/AppHeader.js"></script>
   <script src="js/components/GarmentCard.js"></script>
@@ -432,6 +562,10 @@
   <script src="js/components/CartDrawer.js"></script>
   <script src="js/components/RunwayModal.js"></script>
   <script src="js/components/SpotlightSearch.js"></script>
+  <script src="js/components/StyleAdvisor.js"></script>
+  <script src="js/components/AiAssistant.js"></script>
+  <script src="js/components/Viewer360.js"></script>
+  <script src="js/components/RewardsModal.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

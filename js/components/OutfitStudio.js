@@ -8,7 +8,7 @@ window.OutfitStudio = {
     savedLooks: { type: Array, default: () => [] },
     currency: { type: String, default: "DT" }
   },
-  emits: ["set-slot", "clear-slot", "clear-all", "save-look", "delete-look", "add-look-to-cart", "load-look"],
+  emits: ["set-slot", "clear-slot", "clear-all", "save-look", "delete-look", "add-look-to-cart", "load-look", "open-item", "notify"],
   data() {
     return {
       lookTitle: "",
@@ -81,9 +81,44 @@ window.OutfitStudio = {
         { key: "top", label: "2. Haut / Maille", items: this.topChoices },
         { key: "bottom", label: "3. Bas / Denim", items: this.bottomChoices }
       ];
+    },
+    curatedPresets() {
+      return [
+        {
+          id: "seoul-campus",
+          label: "Séoul Campus",
+          badge: "Streetwear",
+          ids: { layer: 301, top: 101, bottom: 502 },
+          note: "Blazer Camel structuré sur hoodie Varsity & denim baggy."
+        },
+        {
+          id: "tunis-editorial",
+          label: "Tunis Éditorial",
+          badge: "Coquette",
+          ids: { layer: 301, top: 201, bottom: 504 },
+          note: "Cardigan pointelle ivoire & pantalon tailleur gris."
+        },
+        {
+          id: "minuit-gala",
+          label: "Minuit Gala",
+          badge: "Soirée",
+          ids: { layer: 402, top: 202, bottom: null },
+          note: "Robe corset voile noire adoucie par le cardigan étoiles marine."
+        }
+      ];
     }
   },
   methods: {
+    applyPreset(preset) {
+      ["layer", "top", "bottom"].forEach(slotKey => {
+        const id = preset.ids[slotKey];
+        const found = this.products.find(p => p.id === id && p.stock > 0);
+        if (found) this.$emit("set-slot", { slot: slotKey, item: found });
+        else this.$emit("clear-slot", slotKey);
+      });
+      this.oracleReason = `Look Signature « ${preset.label} » : ${preset.note}`;
+      this.lookTitle = preset.label;
+    },
     submitLook() {
       this.formError = "";
       if (this.activePieces.length < 2) {
@@ -158,6 +193,28 @@ window.OutfitStudio = {
       if (!this.lookTitle) {
         this.lookTitle = `${preferVibe} · ${this.weatherMood.split(" ")[0]}`;
       }
+    },
+    async copyLookSummary() {
+      if (!this.activePieces.length) return;
+      const title = this.lookTitle.trim() || "Mon Look KŌRA";
+      const lines = [
+        `✦ KŌRA STUDIO — ${title}`,
+        ...this.activePieces.map(p => `• ${p.name} (${p.brand}) — ${p.price} ${this.currency}`),
+        this.hasBundleDiscount
+          ? `Total Studio (-15%) : ${this.finalLookPrice} ${this.currency} (au lieu de ${this.rawTotal} ${this.currency})`
+          : `Total : ${this.finalLookPrice} ${this.currency}`
+      ];
+      if (this.lookNote.trim()) lines.push(`Note : « ${this.lookNote.trim()} »`);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(lines.join("\n"));
+          this.$emit("notify", { message: "Fiche Look copiée dans le presse-papiers 📋", type: "accent" });
+          return;
+        }
+      } catch {
+        // Fallback below
+      }
+      this.$emit("notify", { message: "Copie non supportée par ce navigateur", type: "default" });
     }
   },
   template: `
@@ -174,11 +231,23 @@ window.OutfitStudio = {
         <div class="d-flex gap-2 flex-wrap align-items-center">
           <div class="mode-switch" aria-label="Disposition du moodboard">
             <button type="button" :class="{ active: boardLayout === 'grid' }" @click="boardLayout = 'grid'">Grille</button>
-            <button type="button" :class="{ active: boardLayout === 'flatlay' }" @click="boardLayout = 'flatlay'">Flatlay Polaroid</button>
+            <button type="button" :class="{ active: boardLayout === 'flatlay' }" @click="boardLayout = 'flatlay'">Polaroid</button>
+            <button type="button" :class="{ active: boardLayout === 'silhouette' }" @click="boardLayout = 'silhouette'">Silhouette</button>
           </div>
           <button type="button" class="btn btn-kora-outline" @click="autoCompose">🎲 Aléatoire</button>
           <button v-if="activePieces.length" type="button" class="btn btn-kora-ghost" @click="$emit('clear-all'); oracleReason = ''">Réinitialiser</button>
         </div>
+      </div>
+
+      <!-- LOOKS SIGNATURE DE LA RÉDACTION (1 clic) -->
+      <div class="presets-strip mb-3">
+        <span class="small fw-bold text-uppercase text-muted" style="letter-spacing:0.08em;">Looks Signature :</span>
+        <button v-for="preset in curatedPresets" :key="preset.id" type="button"
+                class="preset-pill" @click="applyPreset(preset)">
+          <span class="preset-dot"></span>
+          <span>{{ preset.label }}</span>
+          <small class="opacity-75">· {{ preset.badge }}</small>
+        </button>
       </div>
 
       <!-- ORACLE DE STYLE (Original) -->
@@ -224,7 +293,7 @@ window.OutfitStudio = {
       <div class="row g-4">
         <!-- Moodboard Preview -->
         <div class="col-lg-7">
-          <div class="moodboard-canvas" :style="{ backgroundColor: moodBg }">
+          <div class="moodboard-canvas" :class="{ 'is-dark-board': moodBg === '#1b1d22' }" :style="{ backgroundColor: moodBg }">
             <div class="moodboard-top-bar">
               <span class="moodboard-status">{{ harmonyLabel }}</span>
               <div class="moodboard-bg-picker" title="Couleur du fond moodboard">
@@ -264,11 +333,11 @@ window.OutfitStudio = {
                   <template v-if="outfitSlots[slotInfo.key]">
                     <transition name="kora-fade-up" mode="out-in">
                       <div :key="outfitSlots[slotInfo.key].id" class="d-flex flex-column flex-grow-1">
-                        <div class="slot-img-wrap">
+                        <div class="slot-img-wrap slot-clickable" @click="$emit('open-item', outfitSlots[slotInfo.key])" title="Voir la fiche produit">
                           <img :src="outfitSlots[slotInfo.key].image" :alt="outfitSlots[slotInfo.key].name" />
                         </div>
                         <div class="slot-item-info">
-                          <div class="slot-item-name">{{ outfitSlots[slotInfo.key].name }}</div>
+                          <div class="slot-item-name slot-clickable" @click="$emit('open-item', outfitSlots[slotInfo.key])">{{ outfitSlots[slotInfo.key].name }}</div>
                           <div class="slot-item-price">{{ outfitSlots[slotInfo.key].price }} {{ currency }}</div>
                         </div>
                       </div>
@@ -295,8 +364,8 @@ window.OutfitStudio = {
             </div>
 
             <!-- VUE FLATLAY POLAROID (Originale) -->
-            <div v-else class="flatlay-stage">
-              <div v-if="activePieces.length === 0" class="text-center py-5 text-muted">
+            <div v-else-if="boardLayout === 'flatlay'" class="flatlay-stage">
+              <div v-if="activePieces.length === 0" class="text-center py-5 board-empty-msg">
                 <p class="mb-2 fw-semibold">Le plateau éditorial est vide.</p>
                 <button type="button" class="btn btn-kora-primary btn-sm" @click="consultOracle">✨ Générer une tenue</button>
               </div>
@@ -315,21 +384,71 @@ window.OutfitStudio = {
               </div>
             </div>
 
+            <!-- VUE SILHOUETTE SUPERPOSÉE (Mannequin Éditorial) -->
+            <div v-else class="silhouette-stage">
+              <div v-if="activePieces.length === 0" class="text-center pb-3 board-empty-msg">
+                <p class="mb-2 small fw-semibold">Composez votre silhouette étage par étage ou lancez l'Oracle.</p>
+                <button type="button" class="btn btn-kora-primary btn-sm" @click="consultOracle">✨ Générer une tenue</button>
+              </div>
+              <div class="silhouette-column">
+                <div v-for="(slotInfo, sIdx) in slotDefinitions" :key="'sil-' + slotInfo.key"
+                     class="silhouette-tier" :class="{ empty: !outfitSlots[slotInfo.key] }">
+                  <div class="silhouette-tier-label">
+                    <span>{{ slotInfo.label }}</span>
+                    <div class="d-flex gap-1" v-if="slotInfo.items.length">
+                      <button type="button" class="slot-cycle-btn" @click="cycleSlot(slotInfo.key, slotInfo.items, -1)" title="Précédent">‹</button>
+                      <button type="button" class="slot-cycle-btn" @click="cycleSlot(slotInfo.key, slotInfo.items, 1)" title="Suivant">›</button>
+                    </div>
+                  </div>
+                  <div v-if="outfitSlots[slotInfo.key]" class="silhouette-piece-row">
+                    <img :src="outfitSlots[slotInfo.key].image" :alt="outfitSlots[slotInfo.key].name"
+                         class="silhouette-thumb slot-clickable" @click="$emit('open-item', outfitSlots[slotInfo.key])" />
+                    <div class="flex-grow-1 min-w-0">
+                      <div class="small text-uppercase opacity-75 fw-bold" style="font-size:0.68rem;">{{ outfitSlots[slotInfo.key].brand }}</div>
+                      <div class="fw-semibold text-truncate slot-clickable" @click="$emit('open-item', outfitSlots[slotInfo.key])">{{ outfitSlots[slotInfo.key].name }}</div>
+                      <div class="small opacity-75 text-truncate">{{ outfitSlots[slotInfo.key].fabric }}</div>
+                    </div>
+                    <div class="text-end">
+                      <div class="fw-bold">{{ outfitSlots[slotInfo.key].price }} {{ currency }}</div>
+                      <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none"
+                              @click="$emit('clear-slot', slotInfo.key)">Retirer</button>
+                    </div>
+                  </div>
+                  <div v-else class="d-flex align-items-center justify-content-between gap-2 py-1 flex-wrap">
+                    <span class="small opacity-75 fst-italic">Emplacement libre</span>
+                    <select class="form-select form-select-sm w-auto" style="max-width:220px;"
+                            @change="$event.target.value && $emit('set-slot', { slot: slotInfo.key, item: slotInfo.items.find(i => i.id == $event.target.value) })">
+                      <option value="">Choisir...</option>
+                      <option v-for="opt in slotInfo.items" :key="opt.id" :value="opt.id">
+                        {{ opt.name }} ({{ opt.price }} {{ currency }})
+                      </option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Récapitulatif prix du Look -->
             <div class="moodboard-summary mt-4">
               <div>
                 <div class="small text-muted">Total du Look ({{ activePieces.length }} pièce{{ activePieces.length > 1 ? 's' : '' }})</div>
-                <div class="d-flex align-items-baseline gap-2">
+                <div class="d-flex align-items-baseline gap-2 flex-wrap">
                   <strong class="fs-3">{{ finalLookPrice }} {{ currency }}</strong>
                   <del v-if="hasBundleDiscount" class="text-muted">{{ rawTotal }} {{ currency }}</del>
                   <span v-if="hasBundleDiscount" class="g-badge g-badge-sale">-{{ bundleDiscount }} {{ currency }} (-15%)</span>
                 </div>
               </div>
-              <button type="button" class="btn btn-kora-primary"
-                      :disabled="activePieces.length === 0"
-                      @click="$emit('add-look-to-cart', activePieces)">
-                Tout ajouter au panier
-              </button>
+              <div class="d-flex gap-2 flex-wrap">
+                <button v-if="activePieces.length" type="button" class="btn btn-kora-outline btn-sm"
+                        @click="copyLookSummary" title="Copier le récapitulatif du look">
+                  📋 Copier
+                </button>
+                <button type="button" class="btn btn-kora-primary"
+                        :disabled="activePieces.length === 0"
+                        @click="$emit('add-look-to-cart', activePieces)">
+                  Tout ajouter au panier
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -147,7 +147,7 @@ window.KORA_PRODUCTS = [
   // ---- 2. Maille & Cardigans ----
   {
     id: 201,
-    name: "Cardigan Ajoué Ivoire à Nouer",
+    name: "Cardigan Ajouré Ivoire à Nouer",
     brand: "Maison Hannam",
     category: "Maille & Cardigans",
     vibe: "Coquette",
@@ -506,5 +506,56 @@ window.KORA_PRODUCTS = [
     ],
     fabric: "Denim souple 11oz",
     description: "Jupe colonne en denim gris fumé avec fente centrale devant et poches plaquées."
+  },
+  // ---- Nouvelles pièces (photos ajoutées) ----
+  {
+    id: 105, name: "Sweat Polo Court Marine", brand: "Seoul Club", category: "Streetwear & Sport", vibe: "Sporty", slotType: "top",
+    price: 94, oldPrice: null, rating: 5, reviews: 58, stock: 12, isNew: true, featured: false, image: "images/sweat-polo-marine.jpg",
+    sizes: ["XS", "S", "M", "L"], colors: [{ name: "Marine", hex: "#1c2541" }],
+    fabric: "Molleton léger 320g · 80% Coton, 20% Polyester",
+    description: "Sweat court à col polo boutonné sur chemise bleu ciel, manches larges et bord côtelé. Style campus coréen."
+  },
+  {
+    id: 205, name: "Cardigan Maille Bleu Roi", brand: "Studio Carthage", category: "Maille & Cardigans", vibe: "Coquette", slotType: "top",
+    price: 72, oldPrice: 89, rating: 5, reviews: 47, stock: 9, isNew: true, featured: false, image: "images/cardigan-bleu-roi.jpg",
+    sizes: ["XS", "S", "M", "L"], colors: [{ name: "Bleu Roi", hex: "#2f5d9e" }],
+    fabric: "Jersey côtelé fin · 70% Viscose, 30% Nylon",
+    description: "Cardigan court col V à boutons nacrés, à porter sur une chemise blanche ou en haut seul."
+  },
+  {
+    id: 304, name: "Blazer Beige Boutonné", brand: "Musinsa Standard", category: "Blazers & Hauts", vibe: "Editorial", slotType: "layer",
+    price: 209, oldPrice: 249, rating: 5, reviews: 93, stock: 6, isNew: true, featured: true, image: "images/blazer-beige-boutonne.jpg",
+    sizes: ["S", "M", "L"], colors: [{ name: "Beige Sable", hex: "#c9b79c" }],
+    fabric: "Drap de laine mélangé · 60% Laine, 40% Polyester",
+    description: "Blazer oversize à deux boutons et grandes poches plaquées, épaules structurées. Se porte avec un foulard fin."
+  },
+  {
+    id: 305, name: "Blazer Noir Structuré", brand: "Atelier Seoul", category: "Blazers & Hauts", vibe: "Editorial", slotType: "layer",
+    price: 189, oldPrice: null, rating: 4, reviews: 61, stock: 8, isNew: false, featured: false, image: "images/blazer-noir-structure.jpg",
+    sizes: ["XS", "S", "M", "L"], colors: [{ name: "Noir", hex: "#16171a" }],
+    fabric: "Crêpe fluide · 95% Polyester, 5% Élasthanne",
+    description: "Blazer noir coupe droite, revers crantés et poches à rabat. Une base élégante pour le bureau comme pour le soir."
+  },
+  {
+    id: 506, name: "Jean Flare Délavé", brand: "Studio Carthage", category: "Jeans & Jupes", vibe: "Editorial", slotType: "bottom",
+    price: 109, oldPrice: 129, rating: 5, reviews: 72, stock: 10, isNew: true, featured: false, image: "images/jean-flare-delave.jpg",
+    sizes: ["XS", "S", "M", "L"], colors: [{ name: "Bleu Moyen", hex: "#5b7fa6" }],
+    fabric: "Denim stretch 10oz · 98% Coton, 2% Élasthanne",
+    description: "Jean taille haute évasé en bas, lavage moyen et coutures apparentes. Allonge la silhouette."
+  },
+  {
+    id: 507, name: "Jean Cargo Bleu Clair", brand: "Seoul Club", category: "Jeans & Jupes", vibe: "Streetwear", slotType: "bottom",
+    price: 119, oldPrice: null, rating: 4, reviews: 54, stock: 13, isNew: false, featured: false, image: "images/jean-cargo-bleu-clair.jpg",
+    sizes: ["XS", "S", "M", "L", "XL"], colors: [{ name: "Bleu Clair", hex: "#9db7d6" }],
+    fabric: "Denim léger 9oz · 100% Coton",
+    description: "Jean droit taille haute avec grande poche cargo sur la cuisse. Look 90's décontracté."
+  },
+  {
+    id: 508, name: "Jupe Dentelle Écrue", brand: "La Lune", category: "Jeans & Jupes", vibe: "Coquette", slotType: "bottom",
+    price: 84, oldPrice: 99, rating: 5, reviews: 39, stock: 7, isNew: true, featured: false, image: "images/jupe-dentelle-ecru.jpg",
+    sizes: ["XS", "S", "M"], colors: [{ name: "Écru", hex: "#f1ebdd" }],
+    fabric: "Dentelle doublée · 100% Polyester",
+    description: "Jupe mi-longue crayon en dentelle écrue avec bordure festonnée. À associer avec un t-shirt ajusté."
   }
 ];
+

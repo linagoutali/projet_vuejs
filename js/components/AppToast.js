@@ -3,7 +3,11 @@
 // ============================================================================
 window.AppToast = {
   props: {
-    toast: { type: Object, required: true }
+    toast: {
+      type: Object,
+      required: true,
+      validator: (t) => typeof t === "object" && t !== null && "show" in t && "message" in t
+    }
   },
   template: `
     <transition name="kora-toast">

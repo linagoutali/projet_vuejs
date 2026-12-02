@@ -2,13 +2,32 @@
 //  Composant : CartDrawer — Panier latéral animé + Confettis de confirmation
 // ============================================================================
 window.CartDrawer = {
+  components: { KoraLogo: window.KoraLogo },
   props: {
     show: { type: Boolean, default: false },
     cart: { type: Array, required: true },
     currency: { type: String, default: "DT" },
-    freeShippingAt: { type: Number, default: 220 }
+    freeShippingAt: { type: Number, default: 220 },
+    vipSubscribed: { type: Boolean, default: false },
+    orderHistory: { type: Array, default: () => [] },
+    rewardCodes: { type: Array, default: () => [] }
   },
   emits: ["close", "update-qty", "remove-item", "clear-cart", "order-placed"],
+  watch: {
+    "cart.length"(len) {
+      if (len === 0) {
+        this.appliedPromo = null;
+        this.promoCode = "";
+        this.promoError = "";
+        if (this.step === "checkout") this.step = "cart";
+      }
+    },
+    show(val) {
+      if (!val && this.step === "receipt") {
+        this.step = "cart";
+      }
+    }
+  },
   data() {
     return {
       step: "cart", // cart | checkout | receipt
@@ -47,7 +66,7 @@ window.CartDrawer = {
       return this.subtotal - this.lookDiscount;
     },
     promoDiscount() {
-      if (!this.appliedPromo) return 0;
+      if (!this.appliedPromo || this.appliedPromo.type === "shipping") return 0;
       if (this.appliedPromo.type === "percent") return Math.round(this.afterLook * (this.appliedPromo.value / 100));
       return Math.min(this.afterLook, this.appliedPromo.value);
     },
@@ -56,10 +75,17 @@ window.CartDrawer = {
     },
     shippingFee() {
       if (this.cart.length === 0) return 0;
+      if (this.appliedPromo && this.appliedPromo.type === "shipping") return 0;
       return this.payable >= this.freeShippingAt ? 0 : 8;
     },
     total() {
       return Math.max(0, this.payable + this.shippingFee);
+    },
+    availableRewardCodes() {
+      return this.rewardCodes.filter(c => !c.used);
+    },
+    earnablePoints() {
+      return Math.floor(this.total);
     },
     shippingProgress() {
       return Math.min(100, Math.round((this.payable / this.freeShippingAt) * 100));
@@ -69,15 +95,35 @@ window.CartDrawer = {
     }
   },
   methods: {
+    orderWhatsApp() {
+      const lines = this.cart.map(r => `• ${r.qty} × ${r.name} (${r.size}${r.color ? ", " + (r.color.name || r.color) : ""}) — ${r.price * r.qty} ${this.currency}`);
+      const msg = `Bonjour KŌRA STUDIO 👋\nJe souhaite commander :\n${lines.join("\n")}\n\nTotal : ${this.total} ${this.currency}`;
+      window.open("https://wa.me/21600000000?text=" + encodeURIComponent(msg), "_blank", "noopener");
+    },
+    applyQuickPromo(code) {
+      this.promoCode = code;
+      this.applyPromo();
+    },
     applyPromo() {
       this.promoError = "";
       const code = this.promoCode.trim().toUpperCase();
       const codes = {
         KORA15: { code: "KORA15", type: "percent", value: 15, label: "-15%" },
-        ISET20: { code: "ISET20", type: "fixed", value: 20, label: "-20 DT" }
+        ISET20: { code: "ISET20", type: "fixed", value: 20, label: "-20 DT" },
+        ATELIER10: { code: "ATELIER10", type: "percent", value: 10, label: "-10% VIP" }
       };
+      const reward = this.rewardCodes.find(c => c.code === code && !c.used);
+      if (reward) {
+        this.appliedPromo = { code: reward.code, type: reward.type, value: reward.value, label: reward.label, reward: true };
+        return;
+      }
+      if (this.rewardCodes.some(c => c.code === code && c.used)) {
+        this.promoError = "Ce code KŌRA Rewards a déjà été utilisé.";
+        this.appliedPromo = null;
+        return;
+      }
       if (!codes[code]) {
-        this.promoError = "Code invalide. Essayez KORA15 ou ISET20.";
+        this.promoError = "Code invalide. Essayez KORA15, ISET20, ATELIER10 ou un code KŌRA Rewards.";
         this.appliedPromo = null;
         return;
       }
@@ -102,7 +148,9 @@ window.CartDrawer = {
         date: new Date().toLocaleDateString("fr-FR"),
         customer: this.orderForm.fullName.trim(),
         city: this.orderForm.city,
+        paymentLabel: this.orderForm.payment === "card" ? "Carte e-Dinar" : "À la livraison",
         total: this.total,
+        promoCode: this.appliedPromo ? this.appliedPromo.code : null,
         itemsCount: this.cart.reduce((s, r) => s + r.qty, 0),
         items: this.cart.map(r => ({ id: r.id, qty: r.qty }))
       };
@@ -148,6 +196,16 @@ window.CartDrawer = {
               <div class="fs-1 mb-2">🛍️</div>
               <p class="mb-0">Votre panier est vide.</p>
               <small>Explorez nos catégories ou composez un look dans le Studio !</small>
+              <div v-if="orderHistory.length" class="text-start mt-4 pt-3 border-top">
+                <div class="small fw-bold text-uppercase mb-2" style="letter-spacing:0.06em;">Dernières commandes</div>
+                <div v-for="ord in orderHistory.slice(0, 3)" :key="ord.number" class="p-2 rounded border mb-2 small receipt-card">
+                  <div class="d-flex justify-content-between fw-semibold">
+                    <span>{{ ord.number }}</span>
+                    <span>{{ ord.total }} {{ currency }}</span>
+                  </div>
+                  <div class="text-muted" style="font-size:0.75rem;">{{ ord.date }} · {{ ord.city }} · {{ ord.itemsCount }} art.</div>
+                </div>
+              </div>
             </div>
 
             <transition-group v-else name="kora-list" tag="div" class="cart-list">
@@ -171,8 +229,14 @@ window.CartDrawer = {
 
             <div v-if="cart.length > 0" class="mt-auto pt-3 border-top">
               <div class="input-group input-group-sm mb-2">
-                <input type="text" class="form-control" v-model="promoCode" placeholder="Code promo (KORA15 ou ISET20)" />
+                <input type="text" class="form-control" v-model="promoCode" placeholder="Code promo (KORA15 ou ISET20)" @keyup.enter="applyPromo" />
                 <button type="button" class="btn btn-kora-outline" @click="applyPromo">Appliquer</button>
+              </div>
+              <div v-if="!appliedPromo" class="d-flex gap-1 flex-wrap mb-2">
+                <button type="button" class="promo-hint-chip" @click="applyQuickPromo('KORA15')">KORA15 (-15%)</button>
+                <button type="button" class="promo-hint-chip" @click="applyQuickPromo('ISET20')">ISET20 (-20 DT)</button>
+                <button v-if="vipSubscribed" type="button" class="promo-hint-chip is-vip" @click="applyQuickPromo('ATELIER10')">✦ ATELIER10 (-10%)</button>
+                <button v-for="rc in availableRewardCodes" :key="rc.code" type="button" class="promo-hint-chip is-vip" @click="applyQuickPromo(rc.code)">⭐ {{ rc.code }} ({{ rc.label }})</button>
               </div>
               <div v-if="promoError" class="small text-danger mb-2">{{ promoError }}</div>
               <div v-if="appliedPromo" class="small text-success mb-2">Code <strong>{{ appliedPromo.code }}</strong> appliqué ({{ appliedPromo.label }})</div>
@@ -182,8 +246,10 @@ window.CartDrawer = {
               <div v-if="promoDiscount > 0" class="d-flex justify-content-between small text-success"><span>Réduction</span><span>-{{ promoDiscount }} {{ currency }}</span></div>
               <div class="d-flex justify-content-between small text-muted"><span>Livraison</span><span>{{ shippingFee === 0 ? 'Gratuite' : shippingFee + ' ' + currency }}</span></div>
               <div class="d-flex justify-content-between fs-5 fw-bold mt-2 pt-2 border-top"><span>Total</span><span>{{ total }} {{ currency }}</span></div>
+              <div class="small text-center mt-2 cart-points-hint">⭐ Cette commande vous rapporte <strong>{{ earnablePoints }}</strong> points KŌRA Rewards</div>
 
               <button type="button" class="btn btn-kora-primary w-100 mt-3" @click="step = 'checkout'">Passer la commande →</button>
+              <button type="button" class="btn btn-kora-outline w-100 mt-2" @click="orderWhatsApp">💬 Commander par WhatsApp</button>
             </div>
           </div>
 
@@ -226,12 +292,15 @@ window.CartDrawer = {
             <div class="confetti-burst" aria-hidden="true">
               <span v-for="n in 14" :key="n" class="confetti-piece" :style="{ '--i': n }"></span>
             </div>
-            <div class="fs-1 mb-2 receipt-pop">✨</div>
+            <div class="mb-2 d-flex justify-content-center receipt-pop">
+              <kora-logo size="sm" :monogram-only="true"></kora-logo>
+            </div>
             <h4 class="h3">Merci {{ lastReceipt.customer }} !</h4>
             <p class="text-muted small">Votre commande <strong>{{ lastReceipt.number }}</strong> a été enregistrée.</p>
             <div class="p-3 rounded border text-start small mb-4 receipt-card">
               <div><strong>Date :</strong> {{ lastReceipt.date }}</div>
               <div><strong>Destination :</strong> {{ lastReceipt.city }}</div>
+              <div><strong>Paiement :</strong> {{ lastReceipt.paymentLabel }}</div>
               <div><strong>Articles :</strong> {{ lastReceipt.itemsCount }}</div>
               <div><strong>Total :</strong> {{ lastReceipt.total }} {{ currency }}</div>
             </div>

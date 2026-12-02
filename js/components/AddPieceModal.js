@@ -8,6 +8,7 @@ window.AddPieceModal = {
     existingImages: { type: Array, default: () => [] },
     currency: { type: String, default: "DT" }
   },
+  components: { BaseModal: window.BaseModal },
   emits: ["close", "create-piece"],
   data() {
     return {
@@ -38,6 +39,25 @@ window.AddPieceModal = {
         this.form.sizes.push(sz);
       }
     },
+    onPhoto(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/")) { this.error = "Le fichier choisi n'est pas une image."; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const max = 800, ratio = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * ratio); c.height = Math.round(img.height * ratio);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          this.form.image = c.toDataURL("image/jpeg", 0.8);
+          this.error = "";
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    },
     submit() {
       this.error = "";
       if (!this.form.name.trim()) {
@@ -46,6 +66,10 @@ window.AddPieceModal = {
       }
       if (!this.form.price || Number(this.form.price) <= 0) {
         this.error = "Le prix doit être supérieur à 0.";
+        return;
+      }
+      if (this.form.oldPrice && Number(this.form.oldPrice) <= Number(this.form.price)) {
+        this.error = "L'ancien prix barré doit être supérieur au prix actuel.";
         return;
       }
       const catObj = this.categories.find(c => c.name === this.form.category);
@@ -62,6 +86,7 @@ window.AddPieceModal = {
         reviews: 1,
         stock: Number(this.form.stock) || 5,
         isNew: true,
+        isCustom: true,
         featured: false,
         image: this.form.image.trim() || "images/blazer-musinsa-camel.jpg",
         sizes: [...this.form.sizes],
@@ -76,10 +101,7 @@ window.AddPieceModal = {
     }
   },
   template: `
-    <transition name="kora-modal">
-      <div v-if="show" class="kora-modal-backdrop" @click.self="$emit('close')">
-        <div class="kora-modal-dialog kora-modal-form" role="dialog" aria-modal="true" aria-label="Ajouter un vêtement">
-          <button type="button" class="kora-modal-close" @click="$emit('close')" aria-label="Fermer">✕</button>
+    <base-modal :show="show" dialog-class="kora-modal-form" aria-label="Ajouter un vêtement" @close="$emit('close')">
           <div class="p-4 p-lg-5">
             <span class="shelf-tag" style="background:#18181b;color:#fff;">GESTION PAR CATÉGORIE</span>
             <h2 class="h3 mt-2 mb-1">Ajouter une nouvelle pièce au catalogue</h2>
@@ -130,6 +152,8 @@ window.AddPieceModal = {
                       <select class="form-select" v-model="form.image">
                         <option v-for="img in existingImages" :key="img.path" :value="img.path">{{ img.label }}</option>
                       </select>
+                      <input type="file" accept="image/*" class="form-control form-control-sm mt-2" @change="onPhoto" />
+                      <div class="form-text">Ou importez votre propre photo (redimensionnée automatiquement).</div>
                     </div>
                     <div class="col-md-4">
                       <label class="form-label small fw-semibold">Couleur principale</label>
@@ -140,11 +164,16 @@ window.AddPieceModal = {
                     </div>
                     <div class="col-12">
                       <label class="form-label small fw-semibold d-block">Tailles disponibles</label>
-                      <div class="d-flex gap-2">
+                      <div class="d-flex gap-2 flex-wrap">
                         <button v-for="sz in ['XS','S','M','L','XL']" :key="sz" type="button"
                                 class="size-pill" :class="{ active: form.sizes.includes(sz) }"
                                 @click="toggleSize(sz)">{{ sz }}</button>
                       </div>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-semibold">Matière & Coupe</label>
+                      <input type="text" class="form-control" v-model="form.fabric"
+                             placeholder="Ex : Gabardine de coton & lin naturel" />
                     </div>
                     <div class="col-12">
                       <label class="form-label small fw-semibold">Description</label>
@@ -186,8 +215,6 @@ window.AddPieceModal = {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    </transition>
+    </base-modal>
   `
 };

@@ -22,8 +22,23 @@ function saveStore(suffix, value) {
   }
 }
 
+// ---- Visuel de secours si une photo est introuvable ----
+const PLACEHOLDER_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'><rect width='400' height='500' fill='#efe9e1'/>" +
+  "<path d='M150 150l50-30 50 30 40 30-30 40-25-15v165H165V205l-25 15-30-40z' fill='none' stroke='#b9aea1' stroke-width='6' stroke-linejoin='round'/>" +
+  "<text x='200' y='440' text-anchor='middle' font-family='sans-serif' font-size='18' fill='#9b8f82'>Photo à venir</text></svg>"
+);
+window.addEventListener("error", (e) => {
+  const el = e.target;
+  if (el && el.tagName === "IMG" && el.src !== PLACEHOLDER_IMG && !el.dataset.fallback) {
+    el.dataset.fallback = "1";
+    el.src = PLACEHOLDER_IMG;
+  }
+}, true);
+
 const app = createApp({
   components: {
+    KoraLogo: window.KoraLogo,
     AppHeader: window.AppHeader,
     CategoryShelf: window.CategoryShelf,
     GarmentCard: window.GarmentCard,
@@ -33,7 +48,17 @@ const app = createApp({
     CartDrawer: window.CartDrawer,
     AppToast: window.AppToast,
     RunwayModal: window.RunwayModal,
-    SpotlightSearch: window.SpotlightSearch
+    SpotlightSearch: window.SpotlightSearch,
+    StyleAdvisor: window.StyleAdvisor,
+    AiAssistant: window.AiAssistant,
+    Viewer360: window.Viewer360,
+    RewardsModal: window.RewardsModal,
+    BaseModal: window.BaseModal
+  },
+
+  // ---- provide / inject : fournit le formatage des prix à tous les descendants ----
+  provide() {
+    return { formatPrice: (n) => `${n} ${this.currency}` };
   },
 
   data() {
@@ -61,23 +86,39 @@ const app = createApp({
       activeCategory: "Toutes",
       activeVibe: "Tous",
       searchQuery: "",
-      maxPriceFilter: 300,
+      maxPriceFilter: Math.max(300, ...allProducts.map(p => p.price)),
       inStockOnly: false,
+      sizeFilter: "",
       sortBy: "featured",
 
-      // ---- État interactif (Panier, Favoris, Studio Looks, Récemment vus) ----
+      // ---- État interactif (Panier, Favoris, Studio Looks, Récemment vus, Avis, VIP) ----
       cart: loadStore("cart", []),
       wishlist: loadStore("wishlist", []),
       outfitSlots: loadStore("outfit_slots", { layer: null, top: null, bottom: null }),
       savedLooks: loadStore("saved_looks", []),
       recentlyViewedIds: loadStore("recent_ids", []),
+      reviewsByProduct: loadStore("reviews", {}),
+      orderHistory: loadStore("orders", []),
+      vipEmail: "",
+      vipSubscribed: loadStore("vip_subscribed", false),
+      vipError: "",
 
       // ---- Modals, Drawers & Expériences ----
       selectedItem: null,
       showAddModal: false,
       showCart: false,
       showRunway: false,
+      showAdvisor: false,
+      showAi: false,
       showSpotlight: false,
+      viewerItem: null,
+      showRewards: false,
+
+      // ---- KŌRA Rewards ----
+      rewardLevels: window.KORA_LEVELS,
+      rewardCatalog: window.KORA_REWARDS,
+      rewardsLog: loadStore("rewards_log", []),
+      rewardCodes: loadStore("reward_codes", []),
       toast: { show: false, message: "", type: "default" },
       toastTimer: null
     };
@@ -97,6 +138,49 @@ const app = createApp({
     maxCatalogPrice() {
       return Math.max(300, ...this.products.map(p => p.price));
     },
+    hasOverlayOpen() {
+      return Boolean(this.viewerItem || this.showRewards || this.selectedItem || this.showAddModal || this.showCart || this.showRunway || this.showAdvisor || this.showAi || this.showSpotlight);
+    },
+    // ---- KŌRA Rewards : solde, niveau, badges ----
+    rewardBalance() {
+      return this.rewardsLog.reduce((sum, e) => sum + e.pts, 0);
+    },
+    lifetimePoints() {
+      return this.rewardsLog.reduce((sum, e) => sum + (e.pts > 0 ? e.pts : 0), 0);
+    },
+    levelIndex() {
+      const levels = window.KORA_LEVELS;
+      let idx = 0;
+      levels.forEach((l, i) => { if (this.lifetimePoints >= l.min) idx = i; });
+      return idx;
+    },
+    badgeList() {
+      const reviewCount = Object.values(this.reviewsByProduct).reduce((n, arr) => n + arr.length, 0);
+      const customCount = this.products.filter(p => p.isCustom).length;
+      return [
+        { id: "first",   icon: "🛍️", name: "Première commande", desc: "Passez votre 1re commande",     unlocked: this.orderHistory.length >= 1 },
+        { id: "loyal",   icon: "🔁", name: "Fidèle",            desc: "3 commandes passées",            unlocked: this.orderHistory.length >= 3 },
+        { id: "stylist", icon: "🎨", name: "Styliste",          desc: "Enregistrez un look",            unlocked: this.savedLooks.length >= 1 },
+        { id: "wish",    icon: "💖", name: "Coups de cœur",     desc: "3 pièces en favoris",            unlocked: this.wishlist.length >= 3 },
+        { id: "critic",  icon: "✍️", name: "Critique",          desc: "Publiez un avis client",         unlocked: reviewCount >= 1 },
+        { id: "explore", icon: "🧭", name: "Explorateur",       desc: "Consultez 6 pièces",             unlocked: this.recentlyViewedIds.length >= 6 },
+        { id: "vip",     icon: "✦",  name: "Invité VIP",        desc: "Rejoignez l'Atelier VIP",        unlocked: this.vipSubscribed },
+        { id: "curator", icon: "🧵", name: "Curateur",          desc: "Ajoutez une pièce au catalogue", unlocked: customCount >= 1 }
+      ];
+    },
+    unlockedBadgeIds() {
+      return this.badgeList.filter(b => b.unlocked).map(b => b.id);
+    },
+    activeFilterCount() {
+      let n = 0;
+      if (this.activeCategory !== "Toutes") n++;
+      if (this.activeVibe !== "Tous") n++;
+      if (this.searchQuery.trim()) n++;
+      if (this.maxPriceFilter < this.maxCatalogPrice) n++;
+      if (this.inStockOnly) n++;
+      if (this.sizeFilter) n++;
+      return n;
+    },
     filteredProducts() {
       const q = this.searchQuery.trim().toLowerCase();
       const list = this.products.filter(p => {
@@ -104,8 +188,9 @@ const app = createApp({
         const matchVibe = this.activeVibe === "Tous" || p.vibe === this.activeVibe;
         const matchPrice = p.price <= this.maxPriceFilter;
         const matchStock = !this.inStockOnly || p.stock > 0;
+        const matchSize = !this.sizeFilter || (p.sizes || []).includes(this.sizeFilter);
         const matchQuery = !q || (p.name + " " + p.brand + " " + p.category + " " + p.vibe).toLowerCase().includes(q);
-        return matchCat && matchVibe && matchPrice && matchStock && matchQuery;
+        return matchCat && matchVibe && matchPrice && matchStock && matchSize && matchQuery;
       });
 
       const sorted = [...list];
@@ -163,6 +248,18 @@ const app = createApp({
   },
 
   watch: {
+    activeView(v) {
+      const path = v === "studio" ? "/studio" : v === "wishlist" ? "/favoris" : "/";
+      if (this.$route.path !== path && !this.$route.path.startsWith("/produit/")) this.$router.push(path);
+      else if (this.$route.path.startsWith("/produit/") && !this.selectedItem) this.$router.push(path);
+    },
+    selectedItem(item) {
+      if (item) {
+        if (this.$route.path !== `/produit/${item.id}`) this.$router.push(`/produit/${item.id}`);
+      } else if (this.$route.path.startsWith("/produit/")) {
+        this.$router.push(this.viewPath());
+      }
+    },
     cart: {
       deep: true,
       handler(v) { saveStore("cart", v); }
@@ -183,8 +280,43 @@ const app = createApp({
       deep: true,
       handler(v) { saveStore("recent_ids", v); }
     },
+    reviewsByProduct: {
+      deep: true,
+      handler(v) { saveStore("reviews", v); }
+    },
+    orderHistory: {
+      deep: true,
+      handler(v) { saveStore("orders", v); }
+    },
+    hasOverlayOpen(open) {
+      document.body.style.overflow = open ? "hidden" : "";
+    },
+    vipSubscribed(v) {
+      saveStore("vip_subscribed", v);
+    },
+    rewardsLog: {
+      deep: true,
+      handler(v) { saveStore("rewards_log", v); }
+    },
+    rewardCodes: {
+      deep: true,
+      handler(v) { saveStore("reward_codes", v); }
+    },
+    unlockedBadgeIds(now, before) {
+      const fresh = this.badgeList.filter(b => now.includes(b.id) && !before.includes(b.id));
+      if (fresh.length) {
+        setTimeout(() => this.notify(`Badge débloqué : ${fresh[0].icon} ${fresh[0].name}`, "accent"), 900);
+      }
+    },
+    levelIndex(now, before) {
+      if (now > before) {
+        const lvl = window.KORA_LEVELS[now];
+        setTimeout(() => this.notify(`Nouveau niveau KŌRA Rewards : ${lvl.icon} ${lvl.name} !`, "accent"), 1700);
+      }
+    },
     darkMode(v) {
       saveStore("dark_mode", v);
+      this.applyTheme();
     },
     "products.length"(newLen) {
       this.animatedProductCount = newLen;
@@ -192,6 +324,10 @@ const app = createApp({
   },
 
   mounted() {
+    this.applyTheme();
+    // ---- Vue Router (mode hash) : l'URL reflète la vue et le produit ouvert ----
+    this.$router.afterEach((to) => this.syncFromRoute(to));
+    this.$router.isReady().then(() => this.syncFromRoute(this.$route));
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("scroll", this.updateScrollProgress, { passive: true });
     this.animateCountUp();
@@ -199,9 +335,30 @@ const app = createApp({
   beforeUnmount() {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("scroll", this.updateScrollProgress);
+    document.body.style.overflow = "";
   },
 
   methods: {
+    // Le :class placé sur #app (élément de montage) n'est pas compilé par Vue : on applique le thème à la main.
+    applyTheme() {
+      const root = this.$el && this.$el.parentElement ? this.$el.parentElement : document.getElementById("app");
+      root.classList.toggle("kora-dark", this.darkMode);
+      root.setAttribute("data-bs-theme", this.darkMode ? "dark" : "light");
+    },
+    viewPath() {
+      return this.activeView === "studio" ? "/studio" : this.activeView === "wishlist" ? "/favoris" : "/";
+    },
+    syncFromRoute(route) {
+      const path = route.path;
+      if (path.startsWith("/produit/")) {
+        const item = this.products.find(p => p.id === Number(route.params.id));
+        if (item && (!this.selectedItem || this.selectedItem.id !== item.id)) this.openItem(item);
+        return;
+      }
+      if (this.selectedItem) this.selectedItem = null;
+      const view = path === "/studio" ? "studio" : path === "/favoris" ? "wishlist" : "atelier";
+      if (this.activeView !== view) this.activeView = view;
+    },
     animateCountUp() {
       const target = this.products.length;
       const start = performance.now();
@@ -226,10 +383,15 @@ const app = createApp({
         return;
       }
       if (e.key === "Escape") {
+        // Fermeture en cascade : la fenêtre la plus récente d'abord
+        if (this.viewerItem) { this.viewerItem = null; return; }
+        if (this.showRewards) { this.showRewards = false; return; }
         this.selectedItem = null;
         this.showAddModal = false;
         this.showCart = false;
         this.showRunway = false;
+        this.showAdvisor = false;
+        this.showAi = false;
         this.showSpotlight = false;
       }
     },
@@ -246,6 +408,10 @@ const app = createApp({
       this.activeView = "atelier";
       this.activeCategory = catName;
       this.browseMode = "categories";
+      this.$nextTick(() => {
+        const el = document.getElementById("rayons");
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     },
     openItem(item) {
       this.selectedItem = item;
@@ -267,6 +433,7 @@ const app = createApp({
       this.searchQuery = "";
       this.maxPriceFilter = this.maxCatalogPrice;
       this.inStockOnly = false;
+      this.sizeFilter = "";
       this.sortBy = "featured";
     },
     toggleWish(id) {
@@ -282,18 +449,20 @@ const app = createApp({
     qtyInCart(id) {
       return this.cart.filter(r => r.id === id).reduce((s, r) => s + r.qty, 0);
     },
-    addToCart({ item, size = "M", color = "", lookId = null }) {
+    addToCart({ item, size = "M", color = "", lookId = null, qty = 1 }) {
       const live = this.products.find(p => p.id === item.id) || item;
       if (live.stock <= 0) return false;
-      if (this.qtyInCart(live.id) >= live.stock) {
+      const availableToAdd = live.stock - this.qtyInCart(live.id);
+      if (availableToAdd <= 0) {
         this.notify(`Stock maximum atteint pour ${live.name} (${live.stock})`);
         return false;
       }
+      const addQty = Math.min(Math.max(1, Number(qty) || 1), availableToAdd);
       const chosenColor = color || (item.colors && item.colors[0] && item.colors[0].name) || "";
       const key = `${item.id}-${size}-${chosenColor}` + (lookId ? `-look${lookId}` : "");
       const existing = this.cart.find(r => r.key === key);
       if (existing) {
-        existing.qty += 1;
+        existing.qty += addQty;
       } else {
         this.cart.push({
           key,
@@ -304,10 +473,14 @@ const app = createApp({
           size,
           color: chosenColor,
           lookId,
-          qty: 1
+          qty: addQty
         });
       }
-      this.notify(`${item.name} (${size}) ajouté au panier`);
+      this.notify(
+        addQty > 1
+          ? `${addQty} × ${item.name} (${size}) ajoutés au panier`
+          : `${item.name} (${size}) ajouté au panier`
+      );
       return true;
     },
     updateCartQty({ key, delta }) {
@@ -336,7 +509,73 @@ const app = createApp({
         this.soldMap[id] = (this.soldMap[id] || 0) + qty;
       });
       saveStore("sold", this.soldMap);
-      this.notify(`Commande ${receipt.number} confirmée !`, "accent");
+      this.orderHistory.unshift({
+        number: receipt.number,
+        date: receipt.date,
+        city: receipt.city,
+        itemsCount: receipt.itemsCount,
+        total: receipt.total
+      });
+      if (this.orderHistory.length > 10) this.orderHistory = this.orderHistory.slice(0, 10);
+      if (receipt.promoCode) {
+        const used = this.rewardCodes.find(c => c.code === receipt.promoCode);
+        if (used) used.used = true;
+      }
+      const pts = Math.floor(receipt.total);
+      this.addPoints(`Commande ${receipt.number}`, pts, true);
+      this.notify(`Commande ${receipt.number} confirmée ! +${pts} points KŌRA ⭐`, "accent");
+    },
+
+    // ---- KŌRA Rewards ----
+    addPoints(label, pts, silent = false) {
+      if (!pts) return;
+      this.rewardsLog.unshift({
+        id: Date.now() + Math.random().toString(36).slice(2, 6),
+        label,
+        pts,
+        date: new Date().toLocaleDateString("fr-FR")
+      });
+      if (this.rewardsLog.length > 40) this.rewardsLog = this.rewardsLog.slice(0, 40);
+      if (!silent) this.notify(`+${pts} points KŌRA ⭐ · ${label}`, "accent");
+    },
+    redeemReward(rewardId) {
+      const reward = window.KORA_REWARDS.find(r => r.id === rewardId);
+      if (!reward) return;
+      if (this.levelIndex < reward.minLevel) {
+        this.notify(`Niveau ${window.KORA_LEVELS[reward.minLevel].name} requis`);
+        return;
+      }
+      if (this.rewardBalance < reward.cost) {
+        this.notify(`Il vous manque ${reward.cost - this.rewardBalance} points`);
+        return;
+      }
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      do {
+        code = "KR-" + Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+      } while (this.rewardCodes.some(c => c.code === code));
+      this.rewardCodes.unshift({
+        code,
+        type: reward.type,
+        value: reward.value,
+        label: reward.label,
+        used: false,
+        date: new Date().toLocaleDateString("fr-FR")
+      });
+      this.addPoints(`Échange : ${reward.label}`, -reward.cost, true);
+      this.notify(`Code ${code} créé (${reward.label}) 🎁`, "accent");
+    },
+    async copyRewardCode(code) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+          this.notify(`Code ${code} copié ! Collez-le dans le panier.`, "accent");
+          return;
+        }
+      } catch {
+        // Ignore clipboard errors
+      }
+      this.notify(`Votre code : ${code}`, "accent");
     },
 
     // ---- Studio Looks ----
@@ -361,6 +600,7 @@ const app = createApp({
     },
     saveLook(look) {
       this.savedLooks.unshift(look);
+      this.addPoints("Look enregistré", window.KORA_POINT_RULES.look, true);
       this.notify(`Look « ${look.title} » sauvegardé !`, "accent");
     },
     deleteLook(id) {
@@ -369,26 +609,105 @@ const app = createApp({
     loadLook(look) {
       this.clearAllOutfit();
       look.pieces.forEach(p => {
-        const slot = p.slotType || "top";
-        this.outfitSlots[slot] = p;
+        const live = this.products.find(x => x.id === p.id) || p;
+        const slot = live.slotType || "top";
+        this.outfitSlots[slot] = live;
       });
       this.notify(`Look « ${look.title} » chargé sur le moodboard`);
     },
+    advisorLoadLook(look) {
+      this.loadLook(look);
+      this.showAdvisor = false;
+      this.navigate("studio");
+    },
     addLookToCart(pieces) {
       const lookId = Date.now();
-      pieces.forEach(p => this.addToCart({ item: p, size: (p.sizes && p.sizes[0]) || "M", lookId }));
-      this.showCart = true;
+      let added = 0;
+      pieces.forEach(p => {
+        if (this.addToCart({ item: p, size: (p.sizes && p.sizes[0]) || "M", lookId })) {
+          added++;
+        }
+      });
+      if (added > 0) {
+        if (added < pieces.length) {
+          this.notify(`${added}/${pieces.length} pièces ajoutées (stock limité sur une pièce)`, "accent");
+        }
+        this.showCart = true;
+      }
     },
 
-    // ---- Création de pièce via Formulaire ----
+    // ---- Avis Clients ----
+    addReview({ itemId, review }) {
+      const existing = this.reviewsByProduct[itemId] || [];
+      this.reviewsByProduct = {
+        ...this.reviewsByProduct,
+        [itemId]: [review, ...existing]
+      };
+      this.addPoints("Avis publié", window.KORA_POINT_RULES.review, true);
+      this.notify(`Merci ! Votre avis a été publié ✨ +${window.KORA_POINT_RULES.review} pts`, "accent");
+    },
+
+    // ---- VIP Atelier Dispatch ----
+    submitVip() {
+      this.vipError = "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.vipEmail.trim())) {
+        this.vipError = "Veuillez saisir une adresse e-mail valide.";
+        return;
+      }
+      if (!this.vipSubscribed) this.addPoints("Invitation Atelier VIP", window.KORA_POINT_RULES.vip, true);
+      this.vipSubscribed = true;
+      this.vipEmail = "";
+      this.notify("Bienvenue à l'Atelier ! Code ATELIER10 débloqué ✨", "accent");
+    },
+
+    async copyVipCode() {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText("ATELIER10");
+          this.notify("Code ATELIER10 copié ! Utilisez-le dans votre panier ✨", "accent");
+          return;
+        }
+      } catch {
+        // Ignore clipboard errors
+      }
+      this.notify("Code VIP : ATELIER10 (-10 %)", "accent");
+    },
+
+    scrollToTop() {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+
+    // ---- Création & Suppression de pièce perso ----
     createPiece(newPiece) {
       this.products.unshift(newPiece);
       const custom = loadStore("custom_pieces", []);
       custom.unshift(newPiece);
       saveStore("custom_pieces", custom);
+      this.maxPriceFilter = Math.max(this.maxPriceFilter, newPiece.price);
+      this.inStockOnly = false;
+      this.searchQuery = "";
+      this.activeVibe = "Tous";
       this.activeCategory = newPiece.category;
       this.activeView = "atelier";
       this.notify(`« ${newPiece.name} » publié dans ${newPiece.category} !`, "accent");
+    },
+    deleteCustomPiece(id) {
+      const target = this.products.find(p => p.id === id && p.isCustom);
+      if (!target) return;
+      this.products = this.products.filter(p => p.id !== id);
+      const custom = loadStore("custom_pieces", []).filter(p => p.id !== id);
+      saveStore("custom_pieces", custom);
+      this.wishlist = this.wishlist.filter(wId => wId !== id);
+      this.recentlyViewedIds = this.recentlyViewedIds.filter(rId => rId !== id);
+      ["layer", "top", "bottom"].forEach(slot => {
+        if (this.outfitSlots[slot] && this.outfitSlots[slot].id === id) {
+          this.outfitSlots[slot] = null;
+        }
+      });
+      if (this.selectedItem && this.selectedItem.id === id) {
+        this.selectedItem = null;
+      }
+      this.notify(`« ${target.name} » supprimée du dressing`);
     }
   }
 });
@@ -408,7 +727,7 @@ app.directive("reveal", {
           observer.unobserve(el);
         }
       });
-    }, { threshold: 0.08, rootMargin: "0px 0px -30px 0px" });
+    }, { threshold: 0.02, rootMargin: "0px 0px 40px 0px" });
     observer.observe(el);
     el._koraObserver = observer;
   },
@@ -416,5 +735,19 @@ app.directive("reveal", {
     if (el._koraObserver) el._koraObserver.disconnect();
   }
 });
+
+// ---- Vue Router (routes sans <router-view> : le routeur pilote l'état de l'application) ----
+const Empty = { render: () => null };
+const router = VueRouter.createRouter({
+  history: VueRouter.createWebHashHistory(),
+  routes: [
+    { path: "/", component: Empty },
+    { path: "/studio", component: Empty },
+    { path: "/favoris", component: Empty },
+    { path: "/produit/:id", component: Empty }
+  ],
+  scrollBehavior: () => false
+});
+app.use(router);
 
 app.mount("#app");

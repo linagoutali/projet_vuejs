@@ -162,7 +162,7 @@ window.RunwayModal = {
                   <div class="d-grid gap-2 mt-auto">
                     <button type="button" class="btn btn-light rounded-pill fw-semibold py-2"
                             :disabled="currentSlide.stock <= 0"
-                            @click="$emit('add-to-cart', { item: currentSlide, size: currentSlide.sizes[0] || 'M' })">
+                            @click="$emit('add-to-cart', { item: currentSlide, size: (currentSlide.sizes && currentSlide.sizes[0]) || 'M' })">
                       {{ currentSlide.stock > 0 ? '+ Ajouter au panier' : 'Épuisé' }}
                     </button>
                     <div class="d-flex gap-2">

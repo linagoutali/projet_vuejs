@@ -2,6 +2,7 @@
 //  Composant : GarmentCard — Carte vêtement avec tilt 3D, reflet & micro-interactions
 // ============================================================================
 window.GarmentCard = {
+  inject: ["formatPrice"],
   props: {
     item: { type: Object, required: true },
     currency: { type: String, default: "DT" },
@@ -13,16 +14,31 @@ window.GarmentCard = {
     return {
       tiltStyle: {},
       heartBurst: false,
-      quickAdded: false
+      quickAdded: false,
+      selectedColor: (this.item.colors && this.item.colors[0] && this.item.colors[0].name) || ""
     };
   },
+  watch: {
+    item: {
+      immediate: false,
+      handler(val) {
+        this.selectedColor = (val && val.colors && val.colors[0] && val.colors[0].name) || "";
+      }
+    }
+  },
   computed: {
+    defaultSize() {
+      return (this.item.sizes && this.item.sizes[0]) || "M";
+    },
     discountPct() {
       if (!this.item.oldPrice || this.item.oldPrice <= this.item.price) return 0;
       return Math.round((1 - this.item.price / this.item.oldPrice) * 100);
     },
     isOutOfStock() {
       return this.item.stock <= 0;
+    },
+    isLowStock() {
+      return this.item.stock > 0 && this.item.stock <= 7;
     }
   },
   methods: {
@@ -50,7 +66,7 @@ window.GarmentCard = {
     },
     quickAdd(size) {
       if (this.isOutOfStock) return;
-      this.$emit("add-to-cart", { item: this.item, size });
+      this.$emit("add-to-cart", { item: this.item, size, color: this.selectedColor });
       this.quickAdded = true;
       setTimeout(() => { this.quickAdded = false; }, 900);
     }
@@ -105,22 +121,34 @@ window.GarmentCard = {
         <div class="garment-meta-row">
           <span class="garment-brand">{{ item.brand }}</span>
           <div class="garment-swatches" v-if="item.colors && item.colors.length">
-            <span v-for="c in item.colors" :key="c.name" class="g-swatch"
-                  :style="{ backgroundColor: c.hex }" :title="c.name"></span>
+            <button v-for="c in item.colors" :key="c.name" type="button" class="g-swatch"
+                    :class="{ active: selectedColor === c.name }"
+                    :style="{ backgroundColor: c.hex }"
+                    :title="c.name"
+                    :aria-label="'Couleur ' + c.name"
+                    @click.stop="selectedColor = c.name"></button>
           </div>
         </div>
 
         <h3 class="garment-title" @click="$emit('open', item)">{{ item.name }}</h3>
+        <div class="garment-rating-row">
+          <span class="garment-rating" aria-label="Note moyenne">★ {{ Number(item.rating || 5).toFixed(1) }}</span>
+          <span class="text-muted">({{ item.reviews || 0 }})</span>
+          <span v-if="item.isCustom" class="g-custom-tag ms-auto">Perso</span>
+        </div>
+        <div v-if="isLowStock" class="garment-stock-hint">
+          <span class="stock-pulse-dot"></span> Plus que {{ item.stock }} en atelier
+        </div>
 
         <div class="garment-footer">
           <div class="garment-price">
-            <strong>{{ item.price }} {{ currency }}</strong>
-            <del v-if="item.oldPrice">{{ item.oldPrice }} {{ currency }}</del>
+            <strong>{{ formatPrice(item.price) }}</strong>
+            <del v-if="item.oldPrice">{{ formatPrice(item.oldPrice) }}</del>
           </div>
           <button type="button" class="btn btn-sm"
                   :class="isOutOfStock ? 'btn-outline-secondary' : (quickAdded ? 'btn-success rounded-pill' : 'btn-kora-primary')"
                   :disabled="isOutOfStock"
-                  @click="quickAdd(item.sizes[0] || 'M')">
+                  @click="quickAdd(defaultSize)">
             {{ isOutOfStock ? 'Indisponible' : (quickAdded ? '✓ Ajouté' : '+ Panier') }}
           </button>
         </div>
